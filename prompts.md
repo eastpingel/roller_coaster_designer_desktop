@@ -14,3 +14,8 @@
 - Asked: Make sure the app can start with `python app.py`.
 - Changed: Verified the `app.py` startup entry point by launching it from the project directory.
 - Worked: Yes; it remained running after startup.
+
+## Request 4
+- Asked: Validate the project one more time and make only necessary changes.
+- Changed: Revalidated the app and found that an unreachable-crest ride could stall near its turning point during rollback. Added turning-point handling and a regression test for completing the rollback.
+- Worked: Yes; all four tests pass, the Tk ride returns to the start, and JSON saving works.

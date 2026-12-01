@@ -1,7 +1,7 @@
 import math
 import unittest
 
-from app import analyze_track, normal_g_force, speed_from_height
+from app import advance_ride, analyze_track, normal_g_force, speed_from_height
 
 
 class PhysicsValidationTests(unittest.TestCase):
@@ -22,6 +22,36 @@ class PhysicsValidationTests(unittest.TestCase):
         self.assertIsNotNone(failure)
         self.assertEqual(failure[1], "energy")
         self.assertGreater(samples[failure[0]].height, 20.0)
+
+    def test_unreachable_crest_rolls_back_to_start(self) -> None:
+        points = [
+            (0.02, 1.0),
+            (0.12, 0.55),
+            (0.24, 0.12),
+            (0.42, 0.55),
+            (0.62, 1.2),
+            (0.82, 0.48),
+            (0.98, 0.0),
+        ]
+        samples, _thrill_seconds, failure = analyze_track(points, 180.0, 3200.0)
+        self.assertIsNotNone(failure)
+        self.assertEqual(failure[1], "energy")
+        failure_distance = samples[failure[0] - 1].distance
+
+        distance = 0.0
+        direction = 1
+        status = None
+        running = True
+        for _ in range(10000):
+            distance, direction, status, running = advance_ride(
+                samples, distance, direction, 0.016, failure_distance, "energy"
+            )
+            if not running:
+                break
+
+        self.assertFalse(running)
+        self.assertEqual(status, "Rollback")
+        self.assertEqual(distance, 0.0)
 
 
 if __name__ == "__main__":

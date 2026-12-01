@@ -13,6 +13,7 @@ from typing import Sequence
 
 
 GRAVITY = 32.174
+TURNING_POINT_TOLERANCE_FT = 1.0
 DEFAULT_POINTS = [
     (0.03, 1.0),
     (0.20, 0.0),
@@ -169,6 +170,39 @@ def _sample_at_distance(samples: Sequence[TrackSample], distance: float) -> Trac
         speed_ft_s=before.speed_ft_s + (after.speed_ft_s - before.speed_ft_s) * fraction,
         g_force=before.g_force + (after.g_force - before.g_force) * fraction,
     )
+
+
+def advance_ride(
+    samples: Sequence[TrackSample],
+    distance: float,
+    direction: int,
+    delta: float,
+    failure_distance: float | None,
+    failure_reason: str | None,
+) -> tuple[float, int, str | None, bool]:
+    status = None
+    if (
+        direction > 0
+        and failure_distance is not None
+        and failure_distance - distance <= TURNING_POINT_TOLERANCE_FT
+    ):
+        distance = failure_distance
+        if failure_reason == "energy":
+            direction = -1
+            status = "Roll back"
+        else:
+            return distance, direction, "Unsafe", False
+
+    current = _sample_at_distance(samples, distance)
+    next_sample = _sample_at_distance(samples, distance + direction)
+    average_speed = (current.speed_ft_s + next_sample.speed_ft_s) / 2.0
+    distance += direction * average_speed * delta * 2.8
+
+    if direction < 0 and distance <= TURNING_POINT_TOLERANCE_FT:
+        return 0.0, direction, "Rollback", False
+    if distance >= samples[-1].distance:
+        return samples[-1].distance, direction, "Complete", False
+    return distance, direction, status if direction < 0 else None, True
 
 
 class RollerCoasterApp:
@@ -662,36 +696,22 @@ class RollerCoasterApp:
             self.running = False
             return
 
-        failure_distance = math.inf
-        failure_reason = ""
+        failure_distance = None
+        failure_reason = None
         if self.failure is not None:
             failure_index, failure_reason = self.failure
             stop_index = max(0, failure_index - 1) if failure_reason == "energy" else failure_index
             failure_distance = self.samples[stop_index].distance
-        if self.direction > 0 and self.ride_distance >= failure_distance:
-            self.ride_distance = failure_distance
-            if failure_reason == "energy":
-                self.direction = -1
-                self.status.set("Roll back")
-            else:
-                self.running = False
-                self.status.set("Unsafe")
-                self._render_track()
-                return
-
-        current = _sample_at_distance(self.samples, self.ride_distance)
-        next_distance = self.ride_distance + self.direction * 1.0
-        next_sample = _sample_at_distance(self.samples, next_distance)
-        average_speed = (current.speed_ft_s + next_sample.speed_ft_s) / 2.0
-        self.ride_distance += self.direction * average_speed * delta * 2.8
-        if self.direction < 0 and self.ride_distance <= 0:
-            self.ride_distance = 0.0
-            self.running = False
-            self.status.set("Rollback")
-        elif self.ride_distance >= self.samples[-1].distance:
-            self.ride_distance = self.samples[-1].distance
-            self.running = False
-            self.status.set("Complete")
+        self.ride_distance, self.direction, status, self.running = advance_ride(
+            self.samples,
+            self.ride_distance,
+            self.direction,
+            delta,
+            failure_distance,
+            failure_reason,
+        )
+        if status is not None:
+            self.status.set(status)
         self._render_track()
         if self.running:
             self.root.after(16, self._animate)
