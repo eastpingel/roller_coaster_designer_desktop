@@ -19,3 +19,8 @@
 - Asked: Validate the project one more time and make only necessary changes.
 - Changed: Revalidated the app and found that an unreachable-crest ride could stall near its turning point during rollback. Added turning-point handling and a regression test for completing the rollback.
 - Worked: Yes; all four tests pass, the Tk ride returns to the start, and JSON saving works.
+
+## Request 5
+- Asked: Add a README with instructions for installing and running the app.
+- Changed: Added `README.md` with Python/Tkinter requirements, setup checks, run commands, app usage, and test instructions.
+- Worked: Yes; the README documents the standard-library setup and how to launch the app.
